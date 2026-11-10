@@ -470,7 +470,20 @@ def main():
     passed = sum(x["result_status"] == "PASS" for x in rec.results)
     failed = sum(x["result_status"] == "FAIL" for x in rec.results)
     # ERROR and NOT_APPLICABLE are excluded from the compliance percentage.
-    posture = round((passed / (passed + failed)) * 100, 2) if passed + failed else None
+    risk_scores = sum(
+    {"CRITICAL": 64, "HIGH": 48, "MEDIUM": 32, "LOW": 16}.get(
+        x["severity_level"], 0
+    )
+    for x in rec.results
+    if x["result_status"] == "FAIL"
+    )
+
+    # N = total applicable assessments (PASS + FAIL).
+    N = passed + failed
+
+    # Calculate posture score using the risk-based formula.
+    posture = round(100 * (1 - (risk_scores / (64 * N))), 2) if N > 0 else None
+    
     counts = {status: sum(x["result_status"] == status for x in rec.results)
               for status in ("PASS", "FAIL", "ERROR", "NOT_APPLICABLE")}
 
