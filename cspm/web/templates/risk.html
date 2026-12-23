@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% from "components.html" import badge %}
+{% block title %}Risk Assessment {{ row.cis_control_id }}{% endblock %}
+{% block content %}
+{% set risk = row.risk_assessment %}
+{% set scenario = risk.inputs.scenario if risk else {} %}
+{% set saved = risk.get('analyst_review', {}) if risk else {} %}
+{% set original_scenario = saved.get('scenario', {}) %}
+{% set revision = row.risk_history[-1].revision if row.risk_history else 0 %}
+<header class="page-header"><div>
+  <a class="back-link" href="{{ url_for('web.risks', scan=row.scan_id) }}">Risk Assessments</a>
+  <h1>{{ row.cis_control_id }} · {{ row.description }}</h1><p><code>{{ row.resource_id }}</code> · {{ row.region }}</p>
+</div>{{ badge(risk.final_risk if risk and risk.final_risk else 'Pending Assessment') }}</header>
+<div class="panel scan-strip mb-3">
+  <div><span class="meta-label">CIS status</span>{{ badge(row.status) }}</div>
+  <div><span class="meta-label">NIST status</span>{{ badge(risk.status if risk else 'Pending Assessment') }}</div>
+  <div><span class="meta-label">Latest revision</span><strong>{{ revision or 'Unavailable' }}</strong></div>
+  <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('web.finding_detail', result_id=row.result_id) }}">View CIS finding</a>
+</div>
+{% if risk %}
+<section class="panel section-panel mb-3">
+  <h2>Threat scenario</h2>
+  <dl class="detail-grid">
+    <div><dt>Threat type</dt><dd>{{ scenario.threat_type | replace('_', ' ') }}</dd></div>
+    <div><dt>Threat source</dt><dd>{{ scenario.threat_source }}</dd></div>
+    <div><dt>Threat event</dt><dd>{{ scenario.threat_event }}</dd></div>
+    <div><dt>Predisposing condition</dt><dd>{{ scenario.predisposing_condition }}</dd></div>
+    <div><dt>Potential consequences</dt><dd>{{ scenario.potential_consequences }}</dd></div>
+    <div><dt>Existing protections</dt><dd>{{ scenario.existing_protections | join('; ') or 'No protections documented.' }}</dd></div>
+  </dl>
+  <h3>NIST factors</h3>
+  <div class="table-responsive"><table class="table table-sm factors-table"><thead><tr><th>Factor</th><th>Rating</th><th>Justification</th></tr></thead><tbody>
+  {% for key, label, _, _ in factors %}
+    {% set factor = risk.inputs[key] %}
+    <tr><th>{{ label }}</th><td>{{ factor.rating if factor else 'Pending Assessment' }}</td><td>{{ factor.justification if factor else '—' }}</td></tr>
+  {% endfor %}
+  <tr><th>Overall likelihood</th><td>{{ risk.overall_likelihood or 'Pending Assessment' }}</td><td>Table G-5 (NIST SP 800-30 Rev. 1)</td></tr>
+  <tr><th>Final risk</th><td>{{ risk.final_risk or 'Pending Assessment' }}</td><td>Table I-2 (NIST SP 800-30 Rev. 1)</td></tr>
+  </tbody></table></div>
+  {% for heading, items in [('Observed evidence', risk.inputs.observed_evidence), ('Evidence gaps', risk.inputs.evidence_gaps), ('Assumptions', risk.inputs.assumptions), ('Limitations', risk.inputs.limitations), ('Review reasons', risk.review_reasons)] %}
+    <h3>{{ heading }}</h3>
+    {% if items %}<ul class="detail-list">{% for item in items %}<li>
+      {% if item is string %}{{ item }}{% elif item.source %}<strong>{{ item.source }}</strong> · {{ item.observation }}
+      {% else %}{{ item.statement }}{% if item.required_for_rating %} <strong>Required for rating</strong>{% endif %}{% endif %}
+    </li>{% endfor %}</ul>{% else %}<p class="text-secondary">None recorded.</p>{% endif %}
+  {% endfor %}
+</section>
+{% endif %}
+<section class="panel section-panel mb-3">
+  <h2>Document an analyst review</h2>
+  <p>Supply ratings with supporting evidence and justification. An incomplete review can be saved while the assessment remains pending.</p>
+  {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+  <form method="post" action="{{ url_for('web.submit_review', result_id=row.result_id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="revision" value="{{ revision }}">
+    <label class="form-label" for="reviewer">Reviewer name</label>
+    <input class="form-control mb-3" id="reviewer" name="reviewer" maxlength="120" required value="{{ form.get('reviewer', '') if form else saved.get('reviewer', '') }}">
+    <details class="review-block">
+      <summary>Threat scenario and assessment context</summary>
+      <div class="review-grid mt-3">
+        <label>Threat type
+          <select name="threat_type" class="form-select">
+            <option value="">Use the control profile</option>
+            {% for kind in threat_types %}
+              <option value="{{ kind }}" {% if (form.get('threat_type') if form else original_scenario.get('threat_type')) == kind %}selected{% endif %}>{{ kind | replace('_', ' ') }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        {% for key, label in [('threat_source','Threat source'),('threat_event','Threat event'),('potential_consequences','Potential consequences')] %}
+        <label>{{ label }}<textarea class="form-control" name="{{ key }}" maxlength="3000" rows="2">{{ form.get(key, '') if form else original_scenario.get(key, '') }}</textarea></label>
+        {% endfor %}
+        {% for key, label in [('existing_protections','Existing protections'),('evidence_gaps','Unresolved evidence gaps'),('limitations','Limitations'),('assumptions','Nonessential assumptions'),('required_assumptions','Unverified assumptions required for rating')] %}
+        <label>{{ label }} <small class="text-secondary">(one per line)</small>
+          {% if key in ('assumptions','required_assumptions') %}
+          {% set items = saved.get('assumptions', []) | selectattr('required_for_rating', 'equalto', key == 'required_assumptions') | map(attribute='statement') | list %}
+          {% else %}{% set items = saved.get(key, []) %}{% endif %}
+          <textarea class="form-control" name="{{ key }}" maxlength="3000" rows="2">{{ form.get(key, '') if form else items | join('\n') }}</textarea>
+        </label>
+        {% endfor %}
+      </div>
+    </details>
+    {% for key, label, kind, evidence_label in factors %}
+    {% set factor = saved.get(key, {}) %}
+    <fieldset class="review-block">
+      <legend>{{ label }}</legend>
+      {% if risk and risk.criteria.get(key) %}<p class="text-secondary">{{ risk.criteria[key] }}</p>{% endif %}
+      <div class="review-grid">
+        <label>Rating
+          <select class="form-select" name="{{ key }}_rating">
+            <option value="">Pending Assessment</option>
+            {% for rating in ratings %}<option value="{{ rating }}" {% if (form.get(key ~ '_rating') if form else factor.get('rating')) == rating %}selected{% endif %}>{{ rating }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>Justification<textarea class="form-control" name="{{ key }}_justification" maxlength="3000" rows="2">{{ form.get(key ~ '_justification', '') if form else factor.get('justification', '') }}</textarea></label>
+        {% set evidence_fields = [(kind, evidence_label)] + ([('effective_permissions', 'Effective permissions')] if key == 'impact_magnitude' and row.cis_control_id == '2.10' else []) %}
+        {% for evidence_kind, caption in evidence_fields %}
+          {% set old = (factor.get('evidence', []) | selectattr('kind', 'equalto', evidence_kind) | first) or {} %}
+          <label>{{ caption }} source<input class="form-control" name="{{ evidence_kind }}_source" maxlength="300" value="{{ form.get(evidence_kind ~ '_source', '') if form else old.get('source', '') }}"></label>
+          <label>{{ caption }} observation<textarea class="form-control" name="{{ evidence_kind }}_observation" maxlength="3000" rows="2">{{ form.get(evidence_kind ~ '_observation', '') if form else old.get('observation', '') }}</textarea></label>
+        {% endfor %}
+      </div>
+    </fieldset>
+    {% endfor %}
+    <button type="submit" class="btn btn-primary mt-3">Calculate and save revision</button>
+  </form>
+</section>
+<section class="panel section-panel">
+  <h2>Revision history</h2>
+  {% for item in row.risk_history|reverse %}
+  <details class="revision">
+    <summary>Revision {{ item.revision }} · {{ item.stored_at | local_time }} · {{ item.assessment.analyst_review.reviewer if item.assessment.analyst_review else 'Scanner' }} · {{ item.assessment.final_risk or 'Pending Assessment' }}</summary>
+    <pre class="evidence mt-2">{{ item.assessment | pretty_json }}</pre>
+  </details>
+  {% else %}<p>No revisions have been recorded.</p>{% endfor %}
+</section>
+{% endblock %}

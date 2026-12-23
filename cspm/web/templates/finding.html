@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "components.html" import badge %}
+{% block title %}Finding {{ row.cis_control_id }}{% endblock %}
+{% block content %}
+<header class="page-header"><div>
+  <a class="back-link" href="{{ url_for('web.findings', scan=row.scan_id) }}">CIS Findings</a>
+  <h1>{{ row.cis_control_id }} · {{ row.description }}</h1><p>{{ row.service }} · {{ row.region }} · {{ row.assessed_at | local_time }}</p>
+</div>{{ badge(row.status) }}</header>
+<section class="panel section-panel mb-3">
+  <h2>Finding details</h2>
+  <dl class="detail-grid">
+    <div><dt>Resource</dt><dd><code>{{ row.resource_id }}</code></dd></div>
+    <div><dt>Resource type</dt><dd>{{ row.resource_type }}</dd></div>
+    <div><dt>AWS account</dt><dd>{{ row.account_id }}</dd></div>
+    <div><dt>Assessment method</dt><dd>{{ row.definition.feasibility | replace('_', ' ') | lower | capitalize }}</dd></div>
+  </dl>
+  <h3>Assessment reasoning</h3><p>{{ row.reason }}</p>
+  <h3>Limitations</h3><p>{{ row.limitation or row.definition.manual_review_conditions or 'No additional limitation was recorded.' }}</p>
+  {% if row.status == 'FAIL' %}
+  <h3>Remediation guidance</h3>
+  <p>{{ row.remediation.quick_remediation if row.remediation else row.definition.quick_remediation }}</p>
+  {% if row.remediation and row.remediation.directions %}<p>{{ row.remediation.directions }}</p>{% endif %}
+  {% endif %}
+  {% if pdf %}
+    {% set printed_page = row.definition.audit_page | default(0) | int %}
+    {% set benchmark_url = pdf ~ '#page=' ~ (printed_page + 1) if printed_page > 0 else pdf %}
+  {% endif %}
+  <a href="{{ benchmark_url }}" rel="noreferrer" target="_blank">Official CIS benchmark · v{{ row.benchmark_version }} · control {{ row.cis_control_id }}{% if pdf %} (PDF){% endif %}</a>
+  {% if row.status == 'FAIL' %}<p class="mt-3 mb-0"><a class="btn btn-outline-secondary" href="{{ url_for('web.risk_detail', result_id=row.result_id) }}">Open NIST assessment</a></p>{% endif %}
+</section>
+<section class="panel section-panel"><h2>AWS evidence</h2><pre class="evidence">{{ row.evidence | pretty_json }}</pre></section>
+{% endblock %}

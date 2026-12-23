@@ -1,0 +1,52 @@
+{% from 'icons.html' import icon %}
+{% macro badge(status) -%}
+  {% if status %}<span class="status-pill status-{{ status|lower|replace('_', '-')|replace(' ', '-') }}">{{ status|replace('_', ' ') }}</span>{% else %}<span class="text-secondary">—</span>{% endif %}
+{%- endmacro %}
+
+{% macro percentage_card(symbol, label, value, description, formula) -%}
+  <div class="panel metric">
+    {{ icon(symbol) }}
+    <span>{{ label }}</span>
+    <strong tabindex="0" data-bs-toggle="tooltip" title="{{ formula }}">{{ value | percentage }}</strong>
+    <small>{{ description }}</small>
+  </div>
+{%- endmacro %}
+
+{% macro scan_metrics(report) -%}
+{% set counts = report.counts %}
+{% set decided = counts.PASS + counts.FAIL %}
+{% set applicable = decided + counts.ERROR + counts.MANUAL_REVIEW %}
+{% set selected = report.selected_rules | unique | list | length %}
+<div class="metrics-grid">
+  {{ percentage_card('risks', 'CIS compliance', report.cis_compliance_percentage,
+      'Pass among pass and fail', (counts.PASS ~ ' passed ÷ ' ~ decided ~ ' pass or fail results × 100') if decided else 'No pass or fail results to calculate compliance.') }}
+  {{ percentage_card('coverage', 'Result coverage', report.result_coverage_percentage,
+      'Decided among applicable results', (decided ~ ' pass or fail results ÷ ' ~ applicable ~ ' applicable results × 100. Applicable results include errors and manual reviews.') if applicable else 'No applicable results to calculate coverage.') }}
+  {{ percentage_card('rules', 'Selected rule coverage', report.selected_rule_coverage_percentage,
+      selected ~ ' of ' ~ report.rule_catalog_size ~ ' controls selected', selected ~ ' distinct controls selected ÷ ' ~ report.rule_catalog_size ~ ' controls in the catalog × 100') }}
+  <div class="panel metric">{{ icon('regions') }}<span>Regional coverage</span>
+    {% if report.enabled_regions is not none and report.enabled_regions %}
+    <strong>{{ report.regional_scope | length }} / {{ report.enabled_regions | length }}</strong><small>Enabled Regions scanned</small>
+    {% else %}<strong>Unavailable</strong><small>{{ report.regional_scope | length }} Regions scanned, enabled inventory unknown</small>{% endif %}
+  </div>
+</div>
+{%- endmacro %}
+
+{% macro outcomes(counts) -%}
+<ul class="outcome-list">
+  {% for status, count in counts.items() %}<li>{{ badge(status) }} <strong>{{ count }}</strong></li>{% endfor %}
+</ul>
+{%- endmacro %}
+
+{% macro pages(page, limit, total, endpoint, params) -%}
+  {% if total > limit or page > 1 %}
+  {% set last = ((total + limit - 1) // limit) or 1 %}
+  <nav class="pager" aria-label="Results pages">
+    <span>Page {{ page }} of {{ last }}</span>
+    <div>
+      {% if page > 1 %}<a class="btn btn-outline-secondary btn-sm" href="{{ url_for(endpoint, page=page-1, **params) }}">Previous</a>{% endif %}
+      {% if page < last %}<a class="btn btn-outline-secondary btn-sm" href="{{ url_for(endpoint, page=page+1, **params) }}">Next</a>{% endif %}
+    </div>
+  </nav>
+  {% endif %}
+{%- endmacro %}

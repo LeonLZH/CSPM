@@ -1,0 +1,43 @@
+{% from 'icons.html' import icon -%}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Dashboard{% endblock %} · CSPM</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='cspm.css', v=2) }}">
+  <script defer src="{{ url_for('static', filename='vendor/bootstrap.bundle.min.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='metrics.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</head>
+<body>
+<a class="visually-hidden-focusable skip-link" href="#content">Skip to content</a>
+<aside class="sidebar">
+  <a class="brand" href="{{ url_for('web.dashboard') }}">
+    <span class="brand-mark" aria-hidden="true"></span>
+    <span>CSPM<span class="brand-caption">AWS Security Posture</span></span>
+  </a>
+  <nav class="sidebar-nav" aria-label="Main navigation">
+    {% for endpoint, label, endpoints in [
+      ('dashboard', 'Dashboard', ('dashboard',)),
+      ('new_scan', 'New Scan', ('new_scan', 'verify_aws', 'start_scan', 'scan_job')),
+      ('findings', 'CIS Findings', ('findings', 'finding_detail')),
+      ('risks', 'Risk Assessments', ('risks', 'risk_detail', 'submit_review')),
+      ('history', 'Scan History', ('history', 'scan_detail')),
+      ('reports', 'Reports', ('reports', 'report_json', 'report_csv'))
+    ] %}
+      {% set active = request.endpoint and request.endpoint.split('.')[-1] in endpoints %}
+      <a href="{{ url_for('web.' ~ endpoint) }}" {% if active %}aria-current="page"{% endif %}>{{ icon(endpoint) }}{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <div class="sidebar-footer">CIS AWS Foundations v7.0.0<br>NIST SP 800-30 Rev. 1</div>
+</aside>
+<main id="content" class="main-shell">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}<div class="alert alert-{{ category }}" role="status">{{ message }}</div>{% endfor %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

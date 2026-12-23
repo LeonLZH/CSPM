@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% from "regions.html" import region_label %}
+{% block title %}New Scan{% endblock %}
+{% block scripts %}<script defer src="{{ url_for('static', filename='scan.js', v=2) }}"></script>{% endblock %}
+{% block content %}
+<header class="page-header"><div><h1>New Scan</h1><p>Verify your AWS connection and choose a read-only assessment scope.</p></div></header>
+{% if error %}<div class="alert alert-danger" role="alert">{{ error }}{% if active_job %} <a href="{{ url_for('web.scan_job', job_id=active_job) }}">Open active scan</a>{% endif %}</div>{% endif %}
+{% if job %}
+<section class="panel section-panel" id="scan-job" data-url="{{ url_for('web.scan_job', job_id=job.job_id, format='json') }}"
+         {% if settings %}data-settings-key="{{ settings_key }}" data-settings='{{ settings | tojson }}'{% endif %}>
+  <h2>Execution status</h2>
+  <p id="job-status" role="status">{{ {'queued':'Queued','scanning':'Collecting AWS evidence','saving':'Saving to MySQL','committed':'Committed to MySQL','failed':'Scan failed'}[job.status] }}</p>
+  <progress id="job-progress" value="{{ job.completed }}" max="{{ job.total }}" aria-label="Completed CIS controls"></progress>
+  <p id="job-count">{{ job.completed }} of {{ job.total }} controls · {{ job.elapsed_seconds }}s elapsed</p>
+  <p id="job-control">{{ ('Last completed · ' ~ job.current_control) if job.current_control else '' }}</p>
+  <p id="job-error" class="text-danger" role="alert">{{ job.error or '' }}</p>
+  <p id="job-outcomes" class="text-secondary">{% if job.counts %}{% for status, count in job.counts.items() %}{{ status | replace('_', ' ') }} {{ count }}{% if not loop.last %} · {% endif %}{% endfor %}{% endif %}</p>
+  <a class="btn btn-primary" id="job-result" {% if job.scan_id %}href="{{ url_for('web.scan_detail', scan_id=job.scan_id) }}"{% else %}hidden{% endif %}>Open committed scan</a>
+  <a class="btn btn-outline-secondary" href="{{ url_for('web.new_scan') }}">Return to scan setup</a>
+  <noscript><p class="mt-2">Refresh this page to update scan progress.</p></noscript>
+</section>
+{% else %}
+<section class="panel section-panel mb-3">
+  <div class="section-heading">
+    <div><h2>AWS connection</h2>
+      {% if verification %}<p class="mb-0">Verified account <strong>{{ verification.account }}</strong> · {{ verification.regions|length }} enabled Regions</p>
+      {% else %}<p class="mb-0">Verify the AWS profile configured on this computer to load enabled Regions.</p>{% endif %}
+    </div>
+    <form method="post" action="{{ url_for('web.verify_aws') }}" data-check-connection>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn {{ 'btn-outline-secondary' if verification else 'btn-primary' }}">Verify AWS connection</button>
+    </form>
+  </div>
+</section>
+{% if verification %}
+<form id="scan-form" method="post" action="{{ url_for('web.start_scan') }}"
+      data-settings-key="{{ settings_key }}" data-settings='{{ settings | tojson }}'>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="token" value="{{ verification.token }}">
+  <div class="scope-grid">
+    <fieldset class="panel section-panel">
+      <legend>CIS controls</legend>
+      <label class="form-check"><input class="form-check-input" type="radio" name="control_mode" value="all" checked> <span class="form-check-label">All {{ controls|length }} controls</span></label>
+      <label class="form-check"><input class="form-check-input" type="radio" name="control_mode" value="selected"> <span class="form-check-label">Select individual controls</span></label>
+      <div class="scope-list" data-scope-list="control" hidden>
+        {% for rule in controls %}
+        <label class="scope-item"><input class="form-check-input" type="checkbox" name="control" value="{{ rule.cis_control_id }}">
+          <span><strong>{{ rule.cis_control_id }}</strong> {{ rule.title }}<small>{{ rule.feasibility.value | replace('_', ' ') | lower | capitalize }}</small></span>
+        </label>
+        {% endfor %}
+      </div>
+    </fieldset>
+    <fieldset class="panel section-panel">
+      <legend>AWS Regions</legend>
+      <label class="form-check"><input class="form-check-input" type="radio" name="region_mode" value="all" checked> <span class="form-check-label">All {{ verification.regions|length }} enabled Regions</span></label>
+      <label class="form-check"><input class="form-check-input" type="radio" name="region_mode" value="selected"> <span class="form-check-label">Select specific Regions</span></label>
+      <div class="scope-list" data-scope-list="region" hidden>
+        {% for region in verification.regions %}<label class="scope-item"><input class="form-check-input" type="checkbox" name="region" value="{{ region }}"> <span>{{ region_label(region) }}</span></label>{% endfor %}
+      </div>
+    </fieldset>
+  </div>
+  <section class="panel section-panel my-3">
+    <div class="section-heading">
+      <div class="worker-setting">
+        <label class="form-label" for="workers">Maximum Regional workers</label>
+        <select class="form-select" name="workers" id="workers">
+          {% for value in range(1, max_workers + 1) %}<option value="{{ value }}" {% if value == default_workers %}selected{% endif %}>{{ value }}</option>{% endfor %}
+        </select>
+        <small>Actual concurrency is capped at the number of selected Regions.</small>
+      </div>
+      <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#confirm-scan">Review and start scan</button>
+    </div>
+  </section>
+  <noscript><div class="alert alert-warning">Enable JavaScript to select individual controls, confirm the scope, and monitor progress.</div></noscript>
+  <div class="modal fade" id="confirm-scan" tabindex="-1" aria-labelledby="confirm-title" aria-hidden="true" data-control-count="{{ controls|length }}" data-region-count="{{ verification.regions|length }}">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header"><h2 class="modal-title fs-5" id="confirm-title">Confirm read-only scan</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body"><p>AWS account <strong>{{ verification.account }}</strong></p><p id="scope-summary"></p><p class="mb-0">Scan results will be saved to MySQL after collection.</p></div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Back</button><button type="submit" name="confirmed" value="1" class="btn btn-primary" id="confirm-start">Start read-only scan</button></div>
+      </div>
+    </div>
+  </div>
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+<header class="page-header"><div><h1>{{ heading }}</h1><p>{{ message }}</p></div></header>
+<a class="btn btn-outline-secondary" href="{{ url_for('web.dashboard') }}">Go to Dashboard</a>
+{% endblock %}

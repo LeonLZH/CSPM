@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "components.html" import scan_metrics, outcomes %}
+{% block scripts %}
+<script defer src="{{ url_for('static', filename='vendor/chart.umd.js') }}"></script>
+<script defer src="{{ url_for('static', filename='dashboard.js') }}"></script>
+{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div><h1>Dashboard</h1><p>Security posture from the latest committed AWS scan.</p></div>
+  <a class="btn btn-primary" href="{{ url_for('web.new_scan') }}">{{ icon('plus') }}New scan</a>
+</header>
+{% if report %}
+<section class="panel scan-strip">
+  <div><span class="meta-label">Latest committed scan</span><strong>{{ report.finished_at | local_time }}</strong></div>
+  <div><span class="meta-label">AWS account</span><strong>{{ report.account_id }}</strong></div>
+  <div><span class="meta-label">Duration</span><strong>{{ report | duration }}</strong></div>
+  <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('web.scan_detail', scan_id=report.scan_id) }}">Scan details</a>
+</section>
+{{ scan_metrics(report) }}
+<section class="chart-grid" data-charts='{{ charts | tojson }}'>
+  <article class="panel chart-card">
+    <header><h2>CIS outcomes</h2><span>{{ report.results | length }} assessment results</span></header>
+    <div class="chart-area"><canvas id="cis-chart" role="img" aria-label="CIS assessment distribution"></canvas></div>
+    {{ outcomes(report.counts) }}
+  </article>
+  <article class="panel chart-card">
+    <header><h2>Results by AWS service</h2></header>
+    <div class="chart-area chart-tall"><canvas id="services-chart" role="img" aria-label="Assessment results by AWS service"></canvas></div>
+    <ul class="visually-hidden">{% for service, count in charts.services.items() %}<li>{{ service }} {{ count }}</li>{% endfor %}</ul>
+  </article>
+  <article class="panel chart-card chart-wide">
+    <header><h2>NIST risk distribution</h2><span>{{ report.nist_manual_review_count }} pending</span></header>
+    <div class="chart-area"><canvas id="nist-chart" role="img" aria-label="NIST risk ratings including pending assessment"></canvas></div>
+    <ul class="outcome-list">{% for rating, count in charts.nist.items() %}<li>{{ rating }} <strong>{{ count }}</strong></li>{% endfor %}</ul>
+  </article>
+</section>
+{% else %}
+<section class="panel empty-state"><h2>No committed scans yet</h2><p>Your dashboard will populate when a scan is saved to MySQL.</p><a class="btn btn-primary" href="{{ url_for('web.new_scan') }}">Configure a scan</a></section>
+{% endif %}
+{% endblock %}

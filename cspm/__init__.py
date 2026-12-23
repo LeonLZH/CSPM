@@ -1,0 +1,1 @@
+"""CSPM Mini Platform backend."""

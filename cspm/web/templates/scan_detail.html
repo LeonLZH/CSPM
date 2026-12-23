@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "components.html" import scan_metrics, outcomes %}
+{% block title %}Scan Details{% endblock %}
+{% block content %}
+<header class="page-header"><div><a class="back-link" href="{{ url_for('web.history') }}">Scan History</a><h1>Scan details</h1><p><code>{{ report.scan_id }}</code></p></div></header>
+<section class="panel scan-strip mb-3">
+  <div><span class="meta-label">AWS account</span><strong>{{ report.account_id }}</strong></div>
+  <div><span class="meta-label">Started</span><strong>{{ report.started_at | local_time }}</strong></div>
+  <div><span class="meta-label">Completed</span><strong>{{ report.finished_at | local_time }}</strong></div>
+  <div><span class="meta-label">Duration</span><strong>{{ report | duration }}</strong></div>
+</section>
+{{ scan_metrics(report) }}
+<section class="panel section-panel my-3">
+  <h2>Assessment outcomes</h2>
+  {{ outcomes(report.counts) }}
+  <p class="mt-3">{{ report.results | length }} CIS results · {{ report.nist_manual_review_count }} NIST assessments pending</p>
+  <div class="button-row">
+    <a class="btn btn-primary" href="{{ url_for('web.findings', scan=report.scan_id) }}">CIS findings</a>
+    <a class="btn btn-outline-secondary" href="{{ url_for('web.risks', scan=report.scan_id) }}">Risk assessments</a>
+    <a class="btn btn-outline-secondary" href="{{ url_for('web.report_json', scan_id=report.scan_id) }}">Download JSON</a>
+    <a class="btn btn-outline-secondary" href="{{ url_for('web.report_csv', scan_id=report.scan_id) }}">Download CSV</a>
+  </div>
+</section>
+<section class="panel section-panel">
+  <h2>Scan scope</h2>
+  <dl class="mb-0"><dt>Selected controls</dt><dd>{{ report.selected_rules | join(', ') }}</dd><dt>Scanned Regions</dt><dd>{{ report.regional_scope | join(', ') }}</dd>
+  <dt>Enabled Regions outside scope</dt><dd>{{ 'Unavailable' if report.unscanned_enabled_regions is none else (report.unscanned_enabled_regions | join(', ') or 'None') }}</dd></dl>
+  {% if report.region_discovery_error %}<p class="text-secondary">Region discovery was incomplete.</p><pre class="evidence">{{ report.region_discovery_error | pretty_json }}</pre>{% endif %}
+</section>
+{% endblock %}

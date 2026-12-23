@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "regions.html" import region_label %}
+{% from "components.html" import badge, pages %}
+{% set title = 'Risk Assessments' if risk_only else 'CIS Findings' %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div><h1>{{ title }}</h1><p>{{ 'NIST SP 800-30 Rev. 1 assessments for failed CIS findings.' if risk_only else 'Review AWS evidence and compliance outcomes from committed scans.' }}</p></div>
+</header>
+{% if scans %}
+<form class="panel filter-panel" method="get">
+  <label class="filter-scan">Scan
+    <select class="form-select" name="scan">{% for scan in scans %}<option value="{{ scan.scan_id }}" {% if scan.scan_id == selected %}selected{% endif %}>{{ scan.finished_at | local_time }} · {{ scan.account_id }}</option>{% endfor %}</select>
+  </label>
+  {% for key,label in [('cis_control_id','Control'),('service','AWS service'),('region','Region')] %}
+  <label{% if key == 'region' %} class="filter-region"{% endif %}>{{ label }}
+    <select class="form-select" name="{{ key }}"><option value="">All</option>
+    {% for option in options[key] %}<option value="{{ option }}" {% if filters[key] == option %}selected{% endif %}>{{ region_label(option) if key == 'region' else option }}</option>{% endfor %}
+    {% if filters[key] and filters[key] not in options[key] %}<option selected value="{{ filters[key] }}">{{ region_label(filters[key]) if key == 'region' else filters[key] }}</option>{% endif %}
+    </select>
+  </label>
+  {% endfor %}
+  {% if not risk_only %}
+  <label>CIS status<select class="form-select" name="cis_status"><option value="">All</option>{% for status in statuses %}<option value="{{ status }}" {% if filters.cis_status == status %}selected{% endif %}>{{ status | replace('_', ' ') }}</option>{% endfor %}</select></label>
+  {% endif %}
+  <label class="filter-search">Search<input type="search" name="q" maxlength="200" class="form-control" value="{{ filters.q }}" placeholder="Control, description or resource"></label>
+  <div class="filter-actions">
+    <button class="btn btn-primary">Apply filters</button>
+    <a class="btn btn-outline-secondary" href="{{ url_for(request.endpoint, scan=selected) }}">Clear</a>
+  </div>
+</form>
+<section class="panel table-panel">
+  <div class="table-caption"><h2>{{ 'Assessments' if risk_only else 'Findings' }}</h2><span>{{ total }} matching</span></div>
+  {% if rows %}
+  <div class="table-responsive"><table class="table">
+    <thead><tr><th>Control</th><th>Service</th><th>Resource</th><th>Region</th><th>CIS status</th><th>NIST status</th>{% if risk_only %}<th>Final risk</th>{% endif %}<th>Assessed</th></tr></thead>
+    <tbody>
+    {% for row in rows %}
+      <tr>
+        <td><a class="cell-link" href="{{ url_for('web.risk_detail' if risk_only else 'web.finding_detail', result_id=row.result_id) }}">{{ row.cis_control_id }}</a><div class="cell-description">{{ row.description }}</div></td>
+        <td>{{ row.service }}</td><td class="resource-cell"><code>{{ row.resource_id }}</code></td><td>{{ row.region }}</td>
+        <td>{{ badge(row.status) }}</td>
+        <td>{% if row.status == 'FAIL' and row.risk_status %}<a href="{{ url_for('web.risk_detail', result_id=row.result_id) }}">{{ badge(row.risk_status) }}</a>{% else %}{{ badge(row.risk_status) }}{% endif %}</td>
+        {% if risk_only %}<td>{{ badge(row.final_risk or 'Pending Assessment') }}</td>{% endif %}
+        <td class="time-cell">{{ row.assessed_at | local_time }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<div class="empty-state"><p>No matching {{ 'assessments' if risk_only else 'findings' }}. Change the filters or select another scan.</p></div>{% endif %}
+  {{ pages(page, limit, total, request.endpoint, pagination) }}
+</section>
+{% else %}
+<section class="panel empty-state"><h2>No committed scans yet</h2><a href="{{ url_for('web.new_scan') }}">Configure a scan</a></section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "components.html" import outcomes, pages %}
+{% set title = 'Reports' if reports else 'Scan History' %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<header class="page-header"><div><h1>{{ title }}</h1><p>{{ 'Download JSON or CIS findings CSV from committed MySQL records.' if reports else 'Inspect completed AWS scans and their assessment results.' }}</p></div>
+{% if not reports %}<a class="btn btn-primary" href="{{ url_for('web.new_scan') }}">{{ icon('plus') }}New scan</a>{% endif %}</header>
+<section class="panel table-panel">
+  <div class="table-caption"><h2>Committed scans</h2><span>{{ total }} {{ 'scan' if total == 1 else 'scans' }}</span></div>
+  {% if scans %}
+  <div class="table-responsive"><table class="table">
+    <thead><tr><th>Scan ID / account</th><th>Started and finished</th><th>Scope</th><th>CIS compliance</th><th>Result coverage</th>{% if not reports %}<th>Outcomes</th>{% endif %}<th>Actions</th></tr></thead>
+    <tbody>
+      {% for scan in scans %}
+      <tr>
+        <td><a class="cell-link" href="{{ url_for('web.scan_detail', scan_id=scan.scan_id) }}"><code>{{ scan.scan_id }}</code></a><div>{{ scan.account_id }}</div></td>
+        <td class="time-cell"><div>{{ scan.started_at | local_time }}</div><div>{{ scan.finished_at | local_time }}</div><small>{{ scan | duration }}</small></td>
+        <td class="scan-scope">
+          <details><summary>{{ scan.selected_rules | length }} {{ 'control' if scan.selected_rules | length == 1 else 'controls' }}</summary>{{ scan.selected_rules | join(', ') }}</details>
+          <details><summary>{{ scan.regional_scope | length }} {{ 'Region' if scan.regional_scope | length == 1 else 'Regions' }}</summary>{{ scan.regional_scope | join(', ') }}</details>
+        </td>
+        <td>{{ scan.cis_compliance_percentage | percentage }}</td><td>{{ scan.result_coverage_percentage | percentage }}</td>
+        {% if not reports %}<td>{{ outcomes(scan.counts) }}</td>{% endif %}
+        <td><div class="table-actions">
+          {% if reports %}<a class="btn btn-outline-secondary btn-sm" href="{{ url_for('web.report_json', scan_id=scan.scan_id) }}">JSON</a><a class="btn btn-outline-secondary btn-sm" href="{{ url_for('web.report_csv', scan_id=scan.scan_id) }}">CSV</a>
+          {% else %}
+          <a class="btn btn-primary btn-sm" href="{{ url_for('web.findings', scan=scan.scan_id) }}">{{ icon('inspect') }}View Findings</a>
+          <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('web.risks', scan=scan.scan_id) }}">{{ icon('risk_alert') }}Risk Assessments</a>
+          {% endif %}
+        </div></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<div class="empty-state"><p>{% if total %}This page has no scans.{% else %}No committed scans yet.{% endif %}</p></div>{% endif %}
+  {{ pages(page, limit, total, request.endpoint, pagination) }}
+</section>
+{% endblock %}
